@@ -185,6 +185,9 @@ function M.truncate_ellipsis(width, text, trunc_type, ellipsis)
     while el_text:pos_col() - 1 > width do
       el_text:left()
     end
+    if el_text:pos_char() == 1 then
+      return ellipsis, ellipsis_w
+    end
     el_text = el_text:sub_char(1, el_text:pos_char() - 1)
     return tostring(el_text) .. ellipsis, el_text:len_col() + ellipsis_w
 
