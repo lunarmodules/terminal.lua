@@ -5,11 +5,13 @@ describe("terminal.draw", function()
 
   local line
   local draw
+  local text
 
   setup(function()
     helpers.load()
     line = require("terminal.draw.line")
     draw = require("terminal.draw")
+    text = require("terminal.text")
   end)
 
 
@@ -59,6 +61,56 @@ describe("terminal.draw", function()
     it("creates title sequence with simple title", function()
       local result = line.title_seq(10, "Test")
       assert.are.equal("───Test───", result)
+    end)
+
+
+    it("centers a styled title by its visible width", function()
+      local title = text.color.fore_seq("red") .. "测试" .. text.apply_seq()
+      assert.are.equal("──" .. title .. "──", line.title_seq(8, title))
+    end)
+
+
+    it("retains style changes and the reset beyond a right truncation", function()
+      local red = text.color.fore_seq("red")
+      local blue = text.color.fore_seq("blue")
+      local reset = text.apply_seq()
+      local title = red .. "界ABC" .. blue .. "DE" .. reset
+      local result = line.title_seq(6, title, "─", "[", "]")
+      assert.are.equal("[" .. red .. "界A…" .. blue .. reset .. "]", result)
+    end)
+
+
+    it("retains style changes before a left truncation", function()
+      local red = text.color.fore_seq("red")
+      local blue = text.color.fore_seq("blue")
+      local reset = text.apply_seq()
+      local title = red .. "AB" .. blue .. "CD界" .. reset
+      local result = line.title_seq(4, title, nil, nil, nil, "left")
+      assert.are.equal(red .. blue .. "…D界" .. reset, result)
+    end)
+
+
+    it("drops a styled title only when its visible text does not fit", function()
+      local title = text.color.fore_seq("green") .. "Test" .. text.apply_seq()
+      assert.are.equal(title, line.title_seq(4, title, nil, nil, nil, "drop"))
+      assert.are.equal("───", line.title_seq(3, title, nil, nil, nil, "drop"))
+    end)
+
+
+    it("keeps the ellipsis styled when a wide character cannot fit", function()
+      local red = text.color.fore_seq("red")
+      local reset = text.apply_seq()
+      local title = red .. "界界" .. reset
+      local expected = red .. "…" .. reset .. "─"
+      assert.are.equal(expected, line.title_seq(2, title))
+      assert.are.equal(expected, line.title_seq(2, title, nil, nil, nil, "left"))
+    end)
+
+
+    it("distinguishes a UTF-8 continuation byte from a C1 color code", function()
+      local red = string.char(155) .. text.color.fore_seq("red"):sub(3)
+      local title = "ÛA界" .. red .. "BC" .. text.apply_seq()
+      assert.are.equal("─" .. title .. "─", line.title_seq(8, title))
     end)
 
 
