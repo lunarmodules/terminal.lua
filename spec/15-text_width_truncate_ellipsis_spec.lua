@@ -48,6 +48,7 @@ describe("text.width.truncate_ellipsis", function()
 
       -- UTF-8 handling
       { 10, "你好世界",                   "right", "你好世界",      8,  "handles UTF-8 double-width characters right (full text fits)"},
+      {  2, "界界",                       "right", "…",                 1,  "keeps only the ellipsis when the first character is too wide"},
       {  7, "你好世界",                   "right", "你好世…",       7,  "handles UTF-8 double-width characters right (truncated)"},
       { 10, "Hello 世界",                 "right", "Hello 世界",   10,  "handles mixed ASCII and UTF-8 right (full text)"},
       {  8, "Hello 世界",                 "right", "Hello …",      7,  "handles mixed ASCII and UTF-8 right (truncated width 8)"},

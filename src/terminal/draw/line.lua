@@ -73,9 +73,81 @@ end
 
 
 
+local function split_title(title)
+  local parts, sequences = {}, {}
+  local pos, removed, cursor = 1, 0, 1
+  while true do
+    local start = title:find("[\27\155\194-\244]", cursor)
+    if not start then
+      break
+    end
+
+    local byte = title:byte(start)
+    if byte >= 194 then
+      -- A UTF-8 continuation byte can also be the C1 CSI byte (0x9b).
+      cursor = start + (byte >= 240 and 4 or byte >= 224 and 3 or 2)
+    else
+      local after = title:match("^\27%][^\7\27]*\7()", start)
+                 or title:match("^\27%][^\7\27]*\27\\()", start)
+                 or title:match("^\27[P^X_].-\27\\()", start)
+                 or title:match("^\27%[[0-?]*[ -/]*[@-~]()", start)
+                 or title:match("^\155[0-?]*[ -/]*[@-~]()", start)
+                 or title:match("^\27[@-_]()", start)
+      if after then
+        parts[#parts+1] = title:sub(pos, start - 1)
+        sequences[#sequences+1] = { offset = start - 1 - removed, code = title:sub(start, after - 1) }
+        removed = removed + after - start
+        pos = after
+      end
+      cursor = after or start + 1
+    end
+  end
+
+  parts[#parts+1] = title:sub(pos)
+  return table.concat(parts), sequences
+end
+
+
+
+local function truncate_title(width, title, mode)
+  if not title:find("[\27\155]") then
+    return text.width.truncate_ellipsis(width, title, mode)
+  end
+
+  local plain, sequences = split_title(title)
+  local shortened, columns = text.width.truncate_ellipsis(width, plain, mode)
+  if shortened == plain then
+    return title, columns
+  end
+  if columns == 0 or #sequences == 0 then
+    return shortened, columns
+  end
+
+  local kept = #shortened - #"…"
+  local removed = #plain - kept
+  local parts, pos = {}, 1
+  for _, seq in ipairs(sequences) do
+    local offset = seq.offset
+    if offset == #plain then
+      offset = #shortened
+    elseif mode == "left" then
+      offset = offset <= removed and 0 or offset - removed + #"…"
+    elseif offset > 0 and offset >= kept then
+      offset = #shortened
+    end
+    parts[#parts+1] = shortened:sub(pos, offset)
+    parts[#parts+1] = seq.code
+    pos = offset + 1
+  end
+  parts[#parts+1] = shortened:sub(pos)
+  return table.concat(parts), columns
+end
+
+
+
 --- Creates a sequence to draw a horizontal line with a title centered in it without writing it to the terminal.
--- Line is drawn left to right. If the width is too small for the title, the title is truncated.
--- If less than 4 characters are available for the title, the title is omitted altogether.
+-- Only visible characters count toward the title width. Truncation keeps ANSI
+-- sequences in order so that a style reset in the omitted text still takes effect.
 -- @tparam number width the total width of the line in columns
 -- @tparam[opt=""] string title the title to draw (if empty or nil, only the line is drawn)
 -- @tparam[opt="─"] string char the line-character to use
@@ -96,7 +168,7 @@ function M.title_seq(width, title, char, pre, post, type, title_attr)
   local post_w = text.width.utf8swidth(post)
   local w_for_title = width - pre_w - post_w
 
-  local title, title_w = text.width.truncate_ellipsis(w_for_title, title, type)
+  local title, title_w = truncate_title(w_for_title, title, type)
   if title_w == 0 then
     return M.horizontal_seq(width, char)
   end
@@ -122,8 +194,7 @@ end
 
 
 --- Draws a horizontal line with a title centered in it and writes it to the terminal.
--- Line is drawn left to right. If the width is too small for the title, the title is truncated with "trailing `"..."`.
--- If less than 4 characters are available for the title, the title is omitted altogether.
+-- See `title_seq` for handling of styled titles and truncation.
 -- @tparam number width the total width of the line in columns
 -- @tparam[opt=""] string title the title to draw (if empty or nil, only the line is drawn)
 -- @tparam[opt="─"] string char the line-character to use
